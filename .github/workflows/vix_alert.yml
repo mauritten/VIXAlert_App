@@ -1,0 +1,66 @@
+name: VIX Alert Telegram Check
+
+on:
+  schedule:
+    # 10:30 ET (1h after NY open): 14:30 UTC (EDT summer) / 15:30 UTC (EST winter)
+    - cron: '30 14 * * 1-5'
+    - cron: '30 15 * * 1-5'
+    # 15:00 ET (1h before NY close): 19:00 UTC (EDT summer) / 20:00 UTC (EST winter)
+    - cron: '0 19 * * 1-5'
+    - cron: '0 20 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: 'Send a live test message to Telegram (even if NO SIGNAL)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  check-vix-alert:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install alert dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy yfinance tzdata
+
+      - name: Compute NY date for daily anti-spam cache
+        id: ny_date
+        run: echo "date=$(TZ='America/New_York' date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore & save daily alert state
+        uses: actions/cache@v4
+        with:
+          path: alert_state.json
+          key: vix-alert-state-${{ steps.ny_date.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vix-alert-state-${{ steps.ny_date.outputs.date }}-
+
+      - name: Ensure state file exists
+        run: |
+          if [ ! -f alert_state.json ]; then
+            echo '{"last_date": null, "max_level_sent": 0}' > alert_state.json
+          fi
+
+      - name: Run VIX Alert check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python check_alert.py --enforce-schedule --require-today
+          elif [ "${{ inputs.send_test }}" = "true" ]; then
+            python check_alert.py --send-test
+          else
+            python check_alert.py
+          fi
