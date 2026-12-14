@@ -23,6 +23,7 @@ Z_THRESHOLD = 2.0
 PCT_WARN = 80.0
 PCT_ALERT = 95.0
 
+APP_URL = "https://vixalertapp.streamlit.app/"
 
 def match_ny_schedule_slot(now_ny: pd.Timestamp) -> str | None:
     """
@@ -90,6 +91,8 @@ def format_telegram_message(
         header = "🟢 <b>VIX ALERT — NORMAL REGIME (NO SIGNAL)</b>"
 
     prefix = "🧪 <i>[TEST MESSAGE]</i>\n" if is_test else ""
+    link_line = f'\n\n📊 <a href="{APP_URL}">Open VIX Alert Chart</a>' if APP_URL else ""
+
     return (
         f"{prefix}{header}\n"
         f"📅 Session: <code>{date_str}</code> | Check: <b>{slot_label}</b>\n"
@@ -99,6 +102,7 @@ def format_telegram_message(
         f"• <b>Z_RTH ({window}d):</b> <code>{row['Z_RTH']:.2f}σ</code> (Threshold ≥ {Z_THRESHOLD:.1f}σ)\n"
         f"• <b>RTH Percentile ({window}d):</b> <code>{row['Pct_RTH']:.1f}%</code> (Alert ≥ {PCT_ALERT:.0f}%)\n"
         f"• <b>SPX:</b> <code>{row['SPX_Close']:,.2f}</code>"
+        f"{link_line}"
     )
 
 
